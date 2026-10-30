@@ -1,0 +1,9 @@
+{
+  "initial_capital": 10000.0,
+  "final_capital": 10000.57917616102,
+  "return_pct": 0.005791761610196566,
+  "trades": 132,
+  "win_rate_pct": 37.878787878787875,
+  "max_drawdown_pct": -0.16824868151187333,
+  "profit_factor": 1.0133536803098897
+}

@@ -1,0 +1,27 @@
+# Python runtime files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Downloaded package/runtime caches
+.ccxt_runtime/
+node_modules/
+
+# Local QA render intermediates
+_docx_review/
+qa_docx_*/
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Temporary Office lock files
+~$*.docx
+~$*.xlsx

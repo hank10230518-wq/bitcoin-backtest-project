@@ -1,0 +1,86 @@
+{
+  "data_file": "C:\\Users\\USER\\OneDrive\\文件\\ChatGPT\\New project\\BTC_USDT_OKX_1h_6y_2026-10-01.csv",
+  "data_start": "2020-10-01T05:00:00+00:00",
+  "data_end": "2026-10-01T04:00:00+00:00",
+  "bars": 52584,
+  "out_of_sample_start": "2024-12-12T21:00:00+00:00",
+  "config": {
+    "initial_cash": 10000.0,
+    "fee_rate": 0.001,
+    "slippage_rate": 0.0002,
+    "fixed_trade_notional": 10.0,
+    "risk_per_trade": 0.01,
+    "max_base_leverage": 1.0,
+    "min_notional": 25.0,
+    "stop_atr_multiple": 2.0,
+    "max_stop_loss_pct": 0.05,
+    "take_profit_pct": 0.02,
+    "take_profit_fraction": 0.5,
+    "overbought_rsi": 80.0,
+    "oversold_rsi": 20.0,
+    "overbought_take_profit_fraction": 0.5,
+    "max_holding_hours": 120,
+    "hourly_loss_limit": 0.03,
+    "cooldown_hours": 24,
+    "target_annual_volatility": 0.8,
+    "volatility_window": 720,
+    "min_volatility_scale": 0.25,
+    "rsi_entry_oversold": 30.0,
+    "rsi_entry_overbought": 70.0,
+    "volume_period": 20,
+    "entry_volume_multiple": 2.0,
+    "mfi_bull": 55.0,
+    "mfi_bear": 45.0,
+    "flat_return_threshold": 0.001
+  },
+  "strategy_counts": {
+    "A": 4,
+    "B": 11,
+    "C": 15,
+    "D": 15,
+    "total": 1
+  },
+  "assumptions": [
+    "A compares four independent entry states; B compares every exact 2/3/4 conjunction, using a false-to-true edge for the full conjunction.",
+    "C applies a common 20-hour volume-ratio filter of at least 2.0 to every A/B entry. Volume Bonus scale-ins are disabled so C/D differ only in entry gating.",
+    "D is C plus regimes: bull allows long only, bear allows symmetric short only, choppy allows either direction, and risk exits/no-entries.",
+    "Bull is MFI>55 with volume at/above MA20 and price up/flat; bear is MFI<45 with volume at/above MA20 and price down; MFI 45-55 is choppy. Bear is a documented symmetry assumption.",
+    "RSI single-entry rules are <=30 long / >=70 short; BB single-entry rules are lower-band long / upper-band short; the source material is ambiguous on these variants.",
+    "D shorts are synthetic perpetual-style PnL simulations using BTC/USDT spot OHLCV. Funding, liquidation, borrowing, and exchange-specific margin rules are not modeled.",
+    "Signals execute at the next candle open. All variants share SAR exits, ATR/max-percent stops, 2% partial take profit, symmetric RSI/BB extreme reduction, time stop, cost, and sizing rules."
+  ],
+  "results": {
+    "A_MACD": {
+      "full": {
+        "initial_equity": 10000.0,
+        "final_equity": 9965.931648879738,
+        "total_return_pct": -0.34068351120262186,
+        "annualized_return_pct": -0.0576253082142375,
+        "closed_legs": 2303,
+        "round_trips": 1807,
+        "long_round_trips": 1807,
+        "short_round_trips": 0,
+        "win_rate_pct": 44.507164567954845,
+        "profit_factor": 0.7169226977356891,
+        "max_drawdown_pct": -0.36376741137008617,
+        "sharpe_hourly_annualized": -2.2567356138376278,
+        "time_in_market_pct": 31.25482029924418
+      },
+      "oos": {
+        "initial_equity": 10000.0,
+        "final_equity": 9985.98721408834,
+        "total_return_pct": -0.14012785911660108,
+        "annualized_return_pct": -0.07783852678854286,
+        "closed_legs": 650,
+        "round_trips": 551,
+        "long_round_trips": 551,
+        "short_round_trips": 0,
+        "win_rate_pct": 38.46153846153847,
+        "profit_factor": 0.5648109589867972,
+        "max_drawdown_pct": -0.14995527036144596,
+        "sharpe_hourly_annualized": -3.739488673414273,
+        "time_in_market_pct": 31.636663286004058
+      }
+    }
+  }
+}
