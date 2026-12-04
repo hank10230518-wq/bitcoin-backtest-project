@@ -21,9 +21,8 @@ Every eligible completed candle can open a separate lot at the next open,
 even when the same strategy already has positions. Each lot closes only at its
 own -5%/+5% bracket. There are no indicator, time, regime or account-risk exits.
 Open positions at the end remain open and are valued at the final close.
-By default each new lot uses 3% of the available cash immediately before its
-order, with the entry fee charged additionally; fixed-notional mode remains
-available as an explicit alternative.
+Each new lot uses the configured fraction (default 3%) of the available cash
+immediately before its order, with the entry fee charged additionally.
 
 Signals are known only after a completed hourly candle and execute at the next
 candle open.  All variants share the same exit, cost, position-size, and risk
@@ -55,9 +54,8 @@ from backtest_diagnostics import (
     build_direction_diagnostics,
 )
 
-from btc_research_backtest import (
+from backtest_indicators import (
     HOURS_PER_YEAR,
-    BacktestConfig as IndicatorConfig,
     add_indicators,
     download_okx_ohlcv,
     load_ohlcv,
@@ -82,12 +80,13 @@ class StrategySpec:
 
 @dataclass
 class Config:
-    """回測設定。
+    """全部策略共用的回測設定。
 
-    想調整策略時，直接修改各欄位等號右邊的數字即可；不用改進場或
-    出場邏輯。執行時也可用同名的命令列選項做單次覆寫，例如
-    ``--rsi-entry-oversold 25``。每次實際採用的設定都會寫入
-    ``run_metadata.json``。
+    45 組 A/B/C/D 使用同一份指標週期、進場門檻與濾網參數，
+    只比較指定的指標組合、C 的量能條件及 D 的市況條件。
+    不再提供個別策略參數表。明確 CLI 參數會一致套用到本次全部策略。
+    最終共用值與逐策略核對表保存於 run_metadata.json 和
+    strategy_configs.csv；執行前會拒絕任何逐策略參數差異。
     """
 
     # ===== 資金、交易成本與部位 =====
@@ -95,8 +94,7 @@ class Config:
     fee_rate: float = 0.001
     slippage_rate: float = 0.0002
     # 每次依下單當下可用現金計算；持倉本金及浮盈不算可用現金。
-    # None 啟用比例模式；設定金額則保留舊固定額模式。進場費另扣。
-    fixed_trade_notional: float | None = None
+    # 每筆均按當下可用現金比例計算，進場費另扣。
     trade_cash_fraction: float = 0.03
     indicator_history_years: int = 3
     trading_years: int = 3
@@ -104,65 +102,91 @@ class Config:
 
     # ===== 可直接修改的技術指標週期與進場門檻 =====
     # MACD：gap 以價格的 bps 表示；0 代表只要 MACD 高於訊號線即可做多。
-    macd_fast: int = 12
-    macd_slow: int = 24
-    macd_signal: int = 8
+    macd_fast: int = 20
+    macd_slow: int = 99
+    macd_signal: int = 9
     macd_signal_gap_bps: float = 0.0
 
     # RSI：做多為 RSI <= oversold，做空為 RSI >= overbought。
-    rsi_period: int = 13
-    rsi_entry_oversold: float = 40.0
-    rsi_entry_overbought: float = 55.0
+    rsi_period: int = 3
+    rsi_entry_oversold: float = 42.1
+    rsi_entry_overbought: float = 71.1
 
     # 布林通道：buffer 正值要求價格在通道外多走幾個 bps；0 代表碰觸通道。
-    bb_period: int = 20
-    bb_std: float = 1.2
-    bb_entry_buffer_bps: float = 0.0
+    bb_period: int = 5
+    bb_std: float = 0.3
+    bb_entry_buffer_bps: float = 0.1
 
     # SAR 保留單獨與組合進場；預設不再作為所有策略的共用濾網。
-    psar_step: float = 0.02
-    psar_maximum: float = 0.20
-    psar_entry_gap_bps: float = 0.0
+    psar_step: float = 0.003
+    psar_maximum: float = 0.1
+    psar_entry_gap_bps: float = 50.0
 
     # CCI 僅作共用進場濾網，不加入四項指標的組合清單。
     # 採 HLC3、當期視窗平均絕對偏差及 0.015 常數；不要求穿越門檻。
-    cci_period: int = 20
-    cci_long_max: float = -60.0  # 多單 CCI <= 此值。
-    cci_short_min: float = 60.0  # 空單 CCI >= 此值。
+    cci_period: int = 13
+    cci_long_max: float = 49.9  # 多單 CCI <= 此值。
+    cci_short_min: float = 120.1  # 空單 CCI >= 此值。
 
     # 成交量與市場狀態（D）。1.0 倍代表成交量至少等於均量。
-    volume_period: int = 20
-    entry_volume_multiple: float = 1.5
+    volume_period: int = 95
+    entry_volume_multiple: float = 0.5
     # 前根背景為熊市做多／牛市做空時，額外要求本根放量與方向確認。
-    countertrend_volume_multiple: float = 2.0
+    countertrend_volume_multiple: float = 5.0
     countertrend_direction_confirmation: bool = True
     # risk 是未歸入牛／熊／盤整的背景，並非自動判定熊市。
     # risk 空單保留既有加嚴規則，不改多單及其他背景的原有條件。
     risk_short_filter_enabled: bool = True
-    risk_short_volume_multiple: float = 2.0
-    mfi_period: int = 14
-    mfi_bull: float = 55.0
-    mfi_bear: float = 45.0
-    regime_volume_multiple: float = 1.0
-    regime_up_return_bps: float = 0.0
-    regime_down_return_bps: float = 0.0
-    flat_return_threshold_bps: float = 10.0
+    risk_short_volume_multiple: float = 3.0
+    mfi_period: int = 5
+    mfi_bull: float = 61.9
+    mfi_bear: float = 48.0
+    regime_volume_multiple: float = 0.6
+    regime_up_return_bps: float = 75.0
+    regime_down_return_bps: float = 15.0
+    flat_return_threshold_bps: float = 30.0
 
     # ===== 每筆獨立倉位唯一的出場：固定百分比停損／停利 =====
-    atr_period: int = 14
-    # ATR 只保留指標計算，不參與停損。以各筆實際進場價為基準。
+    # 以各筆實際進場價為基準。
     max_stop_loss_pct: float = 0.05
     take_profit_pct: float = 0.05
 
     # ===== 共用進場品質濾網；不改變任何出場規則 =====
-    entry_trend_ema_period: int = 0  # 0 停用；多單收盤 > EMA，空單收盤 < EMA。
     entry_cci_filter_enabled: bool = True  # CCI 共用濾網；不決定出場。
-    entry_sar_confirmation: bool = False  # 舊版可選濾網；預設 SAR 只在原組合內。
-    entry_rebound_confirmation: bool = False  # 多單收盤 > 前收；空單收盤 < 前收。
 
 
-# ``main`` 從這個可編輯預設組合出設定；CLI 只會覆寫使用者明確傳入的值。
+# 本區只有一份可編輯預設；明確 CLI 覆寫也一致套用到全部選定策略。
 DEFAULT_CONFIG = Config()
+
+
+def validate_uniform_strategy_configs(config: Config, strategy_configs: dict[str, Config]) -> None:
+    """Fail before preparing data or saving results if a strategy differs."""
+    shared = asdict(config)
+    for strategy_id, actual in strategy_configs.items():
+        differences = [field for field, value in asdict(actual).items() if shared.get(field) != value]
+        if differences or set(asdict(actual)) != set(shared):
+            raise ValueError(
+                f"研究要求所有策略共用相同參數；{strategy_id} 存在個別差異："
+                + ", ".join(differences)
+            )
+
+
+def strategy_entry_policy(config: Config) -> dict[str, Any]:
+    """Saved descriptive policy; strategy_configs owns the authoritative values."""
+    return {
+        "cci": {"enabled": config.entry_cci_filter_enabled, "period": config.cci_period,
+                "long_max": config.cci_long_max, "short_min": config.cci_short_min},
+        "sar": {"shared_confirmation_enabled": False,
+                "step": config.psar_step, "maximum": config.psar_maximum, "entry_gap_bps": config.psar_entry_gap_bps},
+        "volume": {"period": config.volume_period, "entry_multiple": config.entry_volume_multiple},
+        "countertrend": {"volume_multiple": config.countertrend_volume_multiple,
+                         "direction_confirmation": config.countertrend_direction_confirmation},
+        "risk_short": {"enabled": config.risk_short_filter_enabled, "volume_multiple": config.risk_short_volume_multiple},
+        "regime": {"mfi_period": config.mfi_period, "mfi_bull": config.mfi_bull, "mfi_bear": config.mfi_bear,
+                   "volume_multiple": config.regime_volume_multiple, "up_return_bps": config.regime_up_return_bps,
+                   "down_return_bps": config.regime_down_return_bps, "flat_threshold_bps": config.flat_return_threshold_bps},
+    }
+
 
 
 @dataclass
@@ -182,12 +206,8 @@ class Position:
 
 @dataclass
 class PendingAction:
-    kind: Literal["enter", "exit", "partial"]
-    reason: str
-    side: Side | None = None
+    side: Side
     mode: Mode = "trend"
-    atr: float | None = None
-    fraction: float | None = None
     entry_regime: str = "unknown"
     is_countertrend: bool = False
 
@@ -244,23 +264,7 @@ def calculate_cci(data: pd.DataFrame, period: int) -> pd.Series:
 def prepare_data(raw: pd.DataFrame, config: Config) -> pd.DataFrame:
     """Calculate indicators and deterministic, point-in-time entry states."""
 
-    indicator_config = IndicatorConfig(
-        macd_fast=config.macd_fast,
-        macd_slow=config.macd_slow,
-        macd_signal=config.macd_signal,
-        rsi_period=config.rsi_period,
-        bb_period=config.bb_period,
-        bb_std=config.bb_std,
-        psar_step=config.psar_step,
-        psar_maximum=config.psar_maximum,
-        mfi_period=config.mfi_period,
-        atr_period=config.atr_period,
-        volume_period=config.volume_period,
-        target_annual_volatility=0.0,
-        volatility_window=2,
-        min_volatility_scale=1.0,
-    )
-    df = add_indicators(raw, indicator_config)
+    df = add_indicators(raw, config)
     df["cci"] = calculate_cci(df, config.cci_period)
 
     # Symmetric indicator states. The engine checks the entire conjunction
@@ -304,8 +308,6 @@ def apply_entry_filters(data: pd.DataFrame, config: Config) -> pd.DataFrame:
     required = {"close", "volume", "volume_ma", "regime"}
     if config.entry_cci_filter_enabled:
         required.add("cci")
-    if config.entry_sar_confirmation:
-        required.add("psar")
     missing = sorted(required.difference(data.columns))
     if missing:
         raise ValueError("進場濾網缺少必要指標欄位：" + ", ".join(missing) + "；請先執行 prepare_data。")
@@ -316,21 +318,7 @@ def apply_entry_filters(data: pd.DataFrame, config: Config) -> pd.DataFrame:
         finite_cci = np.isfinite(df["cci"])
         long_quality &= finite_cci & (df["cci"] <= config.cci_long_max)
         short_quality &= finite_cci & (df["cci"] >= config.cci_short_min)
-    if config.entry_trend_ema_period > 0:
-        df["entry_trend_ema"] = df["close"].ewm(
-            span=config.entry_trend_ema_period,
-            adjust=False,
-            min_periods=config.entry_trend_ema_period,
-        ).mean()
-        long_quality &= df["close"] > df["entry_trend_ema"]
-        short_quality &= df["close"] < df["entry_trend_ema"]
-    if config.entry_sar_confirmation:
-        long_quality &= df["close"] > df["psar"]
-        short_quality &= df["close"] < df["psar"]
     previous_close = df["close"].shift(1)
-    if config.entry_rebound_confirmation:
-        long_quality &= df["close"] > previous_close
-        short_quality &= df["close"] < previous_close
     df["entry_quality_ok"] = long_quality.fillna(False).astype(bool)
     df["entry_quality_short_ok"] = short_quality.fillna(False).astype(bool)
     df["entry_regime"] = df["regime"].shift(1).fillna("risk")
@@ -361,9 +349,7 @@ def validate_config(config: Config) -> None:
     for name, value in asdict(config).items():
         if value is not None and isinstance(value, (int, float)) and not math.isfinite(value):
             raise ValueError(f"{name} 必須是有限數值，不能是 NaN 或無限大。")
-    if isinstance(config.entry_trend_ema_period, bool) or not isinstance(config.entry_trend_ema_period, int) or config.entry_trend_ema_period < 0:
-        raise ValueError("entry_trend_ema_period 必須是非負整數；0 代表停用。")
-    for name in ("entry_cci_filter_enabled", "entry_sar_confirmation", "entry_rebound_confirmation", "shorts_enabled",
+    for name in ("entry_cci_filter_enabled", "shorts_enabled",
                  "countertrend_direction_confirmation", "risk_short_filter_enabled"):
         if not isinstance(getattr(config, name), bool):
             raise ValueError(f"{name} 必須是 True 或 False。")
@@ -376,7 +362,6 @@ def validate_config(config: Config) -> None:
         "rsi_period": config.rsi_period,
         "bb_period": config.bb_period,
         "mfi_period": config.mfi_period,
-        "atr_period": config.atr_period,
         "volume_period": config.volume_period,
         "indicator_history_years": config.indicator_history_years,
         "trading_years": config.trading_years,
@@ -429,20 +414,12 @@ def validate_config(config: Config) -> None:
         raise ValueError("risk_short_volume_multiple 必須是大於 0 的有限數值。")
     if config.initial_cash <= 0:
         raise ValueError("初始資金必須大於 0。")
-    if config.fixed_trade_notional is not None and (
-        isinstance(config.fixed_trade_notional, bool)
-        or not isinstance(config.fixed_trade_notional, (int, float))
-        or not math.isfinite(config.fixed_trade_notional)
-        or config.fixed_trade_notional <= 0
-    ):
-        raise ValueError("fixed_trade_notional 必須是大於 0 的有限金額，或設為 None 啟用現金比例下單。")
     if (isinstance(config.trade_cash_fraction, bool)
             or not isinstance(config.trade_cash_fraction, (int, float))
             or not math.isfinite(config.trade_cash_fraction)
             or not 0 < config.trade_cash_fraction <= 1):
         raise ValueError("trade_cash_fraction 必須是 0 到 1 之間的有限比例（不含 0）；0.03 代表 3%。")
-    if (config.fixed_trade_notional is None
-            and config.trade_cash_fraction * (1.0 + config.fee_rate) > 1.0):
+    if config.trade_cash_fraction * (1.0 + config.fee_rate) > 1.0:
         raise ValueError("現金比例下單的名義額加進場費不可超過可用現金；請降低 trade_cash_fraction。")
     if not 0 < config.max_stop_loss_pct < 1:
         raise ValueError("max_stop_loss_pct 必須介於 0 與 1 之間。")
@@ -481,7 +458,6 @@ def open_position(
     position_id: int,
     action: PendingAction,
     equity: float,
-    volatility_scale: float,
     config: Config,
 ) -> tuple[Position | None, float]:
     if action.side not in ("long", "short") or (action.side == "short" and not config.shorts_enabled):
@@ -494,8 +470,7 @@ def open_position(
     fill = buy_fill(raw_open, config) if action.side == "long" else sell_fill(raw_open, config)
     if not math.isfinite(fill) or fill <= 0:
         return None, 0.0
-    notional = (equity * config.trade_cash_fraction
-                if config.fixed_trade_notional is None else config.fixed_trade_notional)
+    notional = equity * config.trade_cash_fraction
     if not math.isfinite(notional) or notional <= 0:
         return None, 0.0
     qty = notional / fill
@@ -656,8 +631,7 @@ def run_backtest(data: pd.DataFrame, spec: StrategySpec, config: Config, start_i
     long then short, reserving each order separately. Opposite lots never net out.
     """
     warmup = max(config.macd_slow + config.macd_signal, config.rsi_period,
-                 config.bb_period, 3, config.mfi_period, config.atr_period,
-                 config.volume_period, config.entry_trend_ema_period,
+                 config.bb_period, 3, config.mfi_period, config.volume_period,
                  config.cci_period if config.entry_cci_filter_enabled else 0)
     start_index = max(start_index, warmup)
     if start_index >= len(data) - 1:
@@ -699,11 +673,11 @@ def run_backtest(data: pd.DataFrame, spec: StrategySpec, config: Config, start_i
             entry_attempts[side] += 1
             countertrend = (side == "long" and signal_regime == "bear") or (side == "short" and signal_regime == "bull")
             action = PendingAction(
-                "enter", "eligible_close", side=side,
+                side=side,
                 mode="range" if signal_regime == "choppy" else "trend",
                 entry_regime=signal_regime, is_countertrend=countertrend,
             )
-            lot, fee = open_position(open_price, timestamp, index, next_position_id, action, cash, 1.0, config)
+            lot, fee = open_position(open_price, timestamp, index, next_position_id, action, cash, config)
             if lot is None:
                 rejected_cash += 1
                 cash_rejections[side] += 1
@@ -853,97 +827,13 @@ def make_json_safe(value: Any) -> Any:
     return value
 
 
-def find_node_executable() -> Path:
-    """Find Node without requiring the user to put the bundled runtime on PATH."""
-
-    override = os.environ.get("BACKTEST_NODE")
-    if override:
-        candidate = Path(override).expanduser()
-        if candidate.is_file():
-            return candidate.resolve()
-        resolved = shutil.which(override)
-        if resolved:
-            return Path(resolved).resolve()
-        raise RuntimeError(
-            f"BACKTEST_NODE 指定的 Node 執行檔不存在：{override}。"
-            "請修正路徑，或加上 --no-excel 只輸出 CSV。"
-        )
-    runtime_roots = [parent / "node" for parent in Path(sys.executable).resolve().parents]
-    runtime_roots.append(
-        Path.home() / ".cache" / "codex-runtimes" / "codex-primary-runtime" / "dependencies" / "node"
-    )
-    for root in runtime_roots:
-        for executable in (root / "bin" / "node.exe", root / "node.exe", root / "bin" / "node"):
-            if executable.is_file():
-                return executable.resolve()
-    resolved = shutil.which("node")
-    if resolved:
-        return Path(resolved).resolve()
-    raise RuntimeError(
-        "自動匯出 Excel 需要 Node.js。請安裝 Node.js 或設定 BACKTEST_NODE，"
-        "也可加上 --no-excel 只輸出 CSV。"
-    )
 
 
 def ensure_excel_runtime() -> Path:
-    """Preflight the builder and package before starting the expensive backtest."""
-
-    builder = Path(__file__).resolve().parent / "spreadsheet_build" / "build_backtest_workbook.mjs"
-    if not builder.is_file():
-        raise RuntimeError(
-            f"找不到 Excel 匯出程式：{builder}。請保留 spreadsheet_build 資料夾，"
-            "或加上 --no-excel 只輸出 CSV。"
-        )
-    node = find_node_executable()
-    local_modules = builder.parent / "node_modules"
-    package_suffix = Path("@oai") / "artifact-tool" / "package.json"
-    if not (local_modules / package_suffix).is_file():
-        override = os.environ.get("BACKTEST_NODE_MODULES")
-        if override:
-            candidates = [Path(override).expanduser()]
-        else:
-            candidates = [node.parent / "node_modules", node.parent.parent / "node_modules"]
-            candidates.extend(parent / "node" / "node_modules" for parent in Path(sys.executable).resolve().parents)
-            candidates.append(
-                Path.home() / ".cache" / "codex-runtimes" / "codex-primary-runtime" / "dependencies" / "node" / "node_modules"
-            )
-        source_modules = next((candidate.resolve() for candidate in candidates if (candidate / package_suffix).is_file()), None)
-        if source_modules is None:
-            raise RuntimeError(
-                "自動匯出 Excel 缺少 @oai/artifact-tool。請在 spreadsheet_build 安裝這個套件，"
-                "或設定 BACKTEST_NODE_MODULES 指向含有此套件的 node_modules 資料夾。"
-                "也可加上 --no-excel 只輸出 CSV。"
-            )
-        if os.path.lexists(local_modules):
-            raise RuntimeError(
-                f"Excel 套件路徑已存在，但其中找不到 @oai/artifact-tool：{local_modules}。"
-                "請修正這個套件目錄，或加上 --no-excel 只輸出 CSV。"
-            )
-        try:
-            if os.name == "nt":
-                subprocess.run(
-                    ["cmd.exe", "/d", "/c", "mklink", "/J", str(local_modules), str(source_modules)],
-                    check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                )
-            else:
-                local_modules.symlink_to(source_modules, target_is_directory=True)
-        except (OSError, subprocess.CalledProcessError) as exc:
-            raise RuntimeError(
-                f"無法建立 Excel 套件連結：{local_modules}。"
-                "請在 spreadsheet_build 安裝 @oai/artifact-tool，或加上 --no-excel。"
-            ) from exc
-    try:
-        subprocess.run(
-            [str(node), "--input-type=module", "-e", "await import('@oai/artifact-tool');"],
-            cwd=builder.parent, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
-        )
-    except (OSError, subprocess.CalledProcessError) as exc:
-        detail = (getattr(exc, "stderr", None) or str(exc)).strip()
-        raise RuntimeError(
-            f"Excel 匯出環境無法載入 @oai/artifact-tool：{detail}。"
-            "請檢查 Node.js／套件設定，或加上 --no-excel 只輸出 CSV。"
-        ) from exc
-    return node
+    """Validate the bundled, redistributable Python Excel writer."""
+    from excel_report import validate_xlsx_runtime
+    validate_xlsx_runtime()
+    return Path(sys.executable)
 
 
 def _file_sha256(path: Path) -> str:
@@ -1002,8 +892,7 @@ def export_excel_report(
     """Export Excel plus a Downloads copy by default; None disables the copy."""
 
     source_dir = Path(output_dir).resolve()
-    builder = Path(__file__).resolve().parent / "spreadsheet_build" / "build_backtest_workbook.mjs"
-    node = Path(runtime) if runtime is not None else ensure_excel_runtime()
+    from excel_report import build_excel_report
     taipei = timezone(timedelta(hours=8), name="Asia/Taipei")
     stamp = datetime.now(taipei).strftime("%Y%m%d_%H%M%S_%f")
     output_path = source_dir / f"backtest_report_{stamp}.xlsx"
@@ -1014,10 +903,7 @@ def export_excel_report(
         suffix += 1
     print("\nExporting Excel report...")
     try:
-        subprocess.run(
-            [str(node), str(builder), "--source-dir", str(source_dir), "--output-path", str(output_path)],
-            cwd=builder.parent, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",
-        )
+        build_excel_report(source_dir, output_path)
         if not output_path.is_file():
             raise RuntimeError("Excel 匯出程式沒有產生預期的檔案。")
     except (OSError, subprocess.CalledProcessError, RuntimeError) as exc:
@@ -1070,6 +956,7 @@ def export_excel_report(
     return output_path
 
 
+
 def resolve_trade_window(data: pd.DataFrame, config: Config) -> dict[str, Any]:
     """Use calendar years of causal indicator history, then trade only afterwards.
 
@@ -1111,7 +998,7 @@ def resolve_trade_window(data: pd.DataFrame, config: Config) -> dict[str, Any]:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Exhaustive BTC 1h A/B/C/D entry-study backtest")
-    parser.add_argument("--csv", type=Path, default=Path("BTC_USDT_OKX_1h_6y.csv"))
+    parser.add_argument("--csv", type=Path, default=Path("BTC_USDT_OKX_1h_6y_2026-10-01.csv"))
     parser.add_argument("--fetch", action="store_true", help="Download completed BTC/USDT 1h candles from OKX first")
     parser.add_argument("--years", type=int, default=6)
     parser.add_argument("--symbol", default="BTC/USDT")
@@ -1120,7 +1007,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--oos-ratio", type=float, default=0.30, help="後段交易期間末端的獨立對照比例；非未見資料驗證")
     parser.add_argument("--indicator-history-years", type=int, help="交易前僅計算指標的日曆年數；預設 3")
     parser.add_argument("--trading-years", type=int, help="主要交易的日曆年數；預設 3")
-    parser.add_argument("--comparison-study", type=Path, help="舊單倉研究已不相容；若指定將明確停止")
     parser.add_argument("--baseline-dir", type=Path, help="同資料／期間／既有設定的舊回測目錄；匯出本次與基準的報酬、回撤差異")
     parser.add_argument("--no-excel", action="store_true", help="當次只輸出 CSV／JSON，停用自動 Excel 報告")
     excel_copy = parser.add_mutually_exclusive_group()
@@ -1129,9 +1015,7 @@ def parse_args() -> argparse.Namespace:
 
     money = parser.add_argument_group("資金、成本與部位（省略時使用 Config 的可編輯預設值）")
     money.add_argument("--initial-cash", type=float, help="初始資金")
-    sizing = money.add_mutually_exclusive_group()
-    sizing.add_argument("--trade-notional", type=float, help="切換固定額模式，每筆使用指定名義金額；與 --trade-cash-fraction 互斥")
-    sizing.add_argument("--trade-cash-fraction", type=float, help="切換可用現金比例模式並清除固定額；0.03 代表每次下單前剩餘可用現金的 3%%，進場費另扣")
+    money.add_argument("--trade-cash-fraction", type=float, help="每筆使用當下可用現金的比例；0.03 代表 3%%，進場費另扣")
     money.add_argument("--fee-bps", type=float, help="單邊費率，單位 bps")
     money.add_argument("--slippage-bps", type=float, help="單邊滑價，單位 bps")
     money.add_argument("--shorts", dest="shorts_enabled", action=argparse.BooleanOptionalAction, default=None,
@@ -1163,10 +1047,7 @@ def parse_args() -> argparse.Namespace:
     indicators.add_argument("--regime-up-return-bps", type=float, help="D 層判定價格上漲的最小單根報酬，單位 bps")
     indicators.add_argument("--regime-down-return-bps", type=float, help="D 層判定價格下跌的最小單根報酬，單位 bps")
     indicators.add_argument("--flat-return-threshold-bps", type=float, help="D 層近平盤容忍範圍，單位 bps")
-    indicators.add_argument("--entry-trend-ema-period", type=int, help="共用 EMA 濾網；0 停用，多單高於EMA、空單低於EMA")
     indicators.add_argument("--entry-cci-filter", dest="entry_cci_filter_enabled", action=argparse.BooleanOptionalAction, default=None, help="共用 CCI 濾網，預設啟用；不是第五個組合指標，不決定出場")
-    indicators.add_argument("--entry-sar-confirmation", action=argparse.BooleanOptionalAction, default=None, help="舊版可選共用 SAR 方向確認，預設停用；SAR 仍保留單獨與組合進場")
-    indicators.add_argument("--entry-rebound-confirmation", action=argparse.BooleanOptionalAction, default=None, help="共用方向確認：多單收盤高於前收，空單低於前收")
     indicators.add_argument("--countertrend-volume-multiple", type=float, help="熊市多單／牛市空單額外所需成交量倍數")
     indicators.add_argument("--countertrend-direction-confirmation", action=argparse.BooleanOptionalAction, default=None,
                             help="逆勢額外方向確認：多單收盤高於前收，空單低於前收；預設啟用")
@@ -1174,15 +1055,14 @@ def parse_args() -> argparse.Namespace:
                             help="risk背景空單加嚴：量須達設定倍數且收盤低於前收；--no-risk-short-filter僅停用此項濾網，不還原其他舊版設定")
     indicators.add_argument("--risk-short-volume-multiple", type=float, help="risk背景空單量／均量下限；方向確認固定啟用")
 
-    indicators.add_argument("--atr-period", type=int, help="ATR 指標週期；ATR 不參與目前的出場或部位計算")
     exits = parser.add_argument_group("唯一出場：各筆固定百分比停損／停利")
     exits.add_argument("--max-stop-loss-pct", type=float, help="各筆不利方向固定停損比例，0.05=5%%；多單下跌、空單上漲")
     exits.add_argument("--take-profit-pct", type=float, help="各筆有利方向固定停利比例，0.05=5%%；多單上漲、空單下跌，全部平倉")
     return parser.parse_args()
 
 
-def config_from_args(args: argparse.Namespace) -> Config:
-    """Combine editable source defaults with only explicitly supplied CLI values."""
+def explicit_config_overrides(args: argparse.Namespace) -> dict[str, Any]:
+    """Normalize only CLI fields explicitly supplied by the caller."""
 
     direct_fields = (
         "initial_cash",
@@ -1217,22 +1097,13 @@ def config_from_args(args: argparse.Namespace) -> Config:
         "regime_up_return_bps",
         "regime_down_return_bps",
         "flat_return_threshold_bps",
-        "entry_trend_ema_period",
         "entry_cci_filter_enabled",
-        "entry_sar_confirmation",
-        "entry_rebound_confirmation",
-        "atr_period",
         "max_stop_loss_pct",
         "take_profit_pct",
     )
     overrides = {name: getattr(args, name) for name in direct_fields if getattr(args, name) is not None}
     trade_cash_fraction = getattr(args, "trade_cash_fraction", None)
-    if args.trade_notional is not None and trade_cash_fraction is not None:
-        raise ValueError("--trade-notional 與 --trade-cash-fraction 不可同時指定。")
-    if args.trade_notional is not None:
-        overrides["fixed_trade_notional"] = args.trade_notional
-    elif trade_cash_fraction is not None:
-        overrides["fixed_trade_notional"] = None
+    if trade_cash_fraction is not None:
         overrides["trade_cash_fraction"] = trade_cash_fraction
     if args.volume_entry_multiple is not None:
         overrides["entry_volume_multiple"] = args.volume_entry_multiple
@@ -1240,7 +1111,12 @@ def config_from_args(args: argparse.Namespace) -> Config:
         overrides["fee_rate"] = args.fee_bps / 10_000.0
     if args.slippage_bps is not None:
         overrides["slippage_rate"] = args.slippage_bps / 10_000.0
-    config = replace(DEFAULT_CONFIG, **overrides)
+    return overrides
+
+
+def config_from_args(args: argparse.Namespace) -> Config:
+    """Apply explicit CLI values once to the single shared configuration."""
+    config = replace(DEFAULT_CONFIG, **explicit_config_overrides(args))
     validate_config(config)
     return config
 
@@ -1257,6 +1133,8 @@ def load_comparison_baseline(
     metadata_path = baseline_dir / "run_metadata.json"
     summary_path = baseline_dir / "summary.csv"
     baseline = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
+    if any(values != baseline.get("config", {}) for values in baseline.get("strategy_configs", {}).values()):
+        raise ValueError("基準包含個別策略配置，不符合全部策略共用參數的研究設計；請使用共用設定基準。")
     mismatches = []
     for name, expected in (("trading_start", trading_start),
                            ("trading_end_exclusive", trading_end),
@@ -1279,6 +1157,31 @@ def load_comparison_baseline(
         if baseline.get(name) != expected:
             mismatches.append(name)
     previous_config = dict(baseline.get("config", {}))
+    # A historical baseline may contain settings removed from the current
+    # research design. Accept only their inactive values; an old run which
+    # enabled an extra gate or fixed-size orders has different entry semantics.
+    retired_inactive_values = {
+        "fixed_trade_notional": None,
+        "entry_trend_ema_period": 0,
+        "entry_sar_confirmation": False,
+        "entry_rebound_confirmation": False,
+    }
+    retired_config_fields = {}
+    for name, inactive in retired_inactive_values.items():
+        if name in previous_config:
+            old_value = previous_config.pop(name)
+            retired_config_fields[name] = old_value
+            if old_value != inactive:
+                mismatches.append(f"config.{name}（基準曾啟用已移除功能）")
+    if "atr_period" in previous_config:
+        old_atr = previous_config.pop("atr_period")
+        retired_config_fields["atr_period"] = old_atr
+        # ATR affected no trading decision, but an unusually long historical
+        # period could have postponed execution through the warm-up guard.
+        history_bars = baseline.get("bars", 0) - baseline.get("trade_bars", 0)
+        if (isinstance(old_atr, bool) or not isinstance(old_atr, int)
+                or old_atr <= 0 or old_atr > history_bars):
+            mismatches.append("config.atr_period（無法確認舊ATR未延後交易起點）")
     # Old engines never implemented CCI. Do not reinterpret a historical run
     # using today's enabled default or silently accept incomplete v6 metadata.
     legacy_cci_defaults = {
@@ -1301,8 +1204,7 @@ def load_comparison_baseline(
     # Record every permitted entry-filter, sizing or legacy risk-filter change;
     # execution, costs and all remaining entry rules must still agree.
     allowed_changes = {"risk_short_filter_enabled", "risk_short_volume_multiple",
-                       "fixed_trade_notional", "trade_cash_fraction",
-                       "entry_sar_confirmation", *legacy_cci_defaults,
+                       "trade_cash_fraction", *legacy_cci_defaults,
                        "rsi_entry_oversold", "rsi_entry_overbought", "bb_std",
                        "entry_volume_multiple", "countertrend_volume_multiple"}
     for name, value in asdict(config).items():
@@ -1324,6 +1226,7 @@ def load_comparison_baseline(
         "baseline_risk_short_filter_enabled": previous_config.get("risk_short_filter_enabled", False),
         "current_risk_short_filter_enabled": config.risk_short_filter_enabled,
         "baseline_config_inferred_fields": inferred_fields,
+        "baseline_retired_inactive_fields": retired_config_fields,
         "changed_config_fields": {
             name: {"baseline": previous_config.get(name), "current": asdict(config)[name]}
             for name in sorted(allowed_changes)
@@ -1337,17 +1240,31 @@ def main() -> None:
     args = parse_args()
     if not 0.0 < args.oos_ratio < 1.0:
         raise ValueError("--oos-ratio must be between 0 and 1.")
-    if args.comparison_study is not None:
-        raise ValueError(
-            "--comparison-study 的舊單倉／六年交易研究與新版多倉、前三年僅計算指標的設計不相容；"
-            "請移除此選項，勿將舊 selected_config 或績效作為同條件對照。"
-        )
     config = config_from_args(args)
     specs = build_strategy_specs()
     catalog = {spec.strategy_id: spec for spec in specs}
     if args.strategy != "all" and args.strategy not in catalog:
         raise ValueError(f"Unknown strategy. Choose all or one of: {', '.join(catalog)}")
     selected = specs if args.strategy == "all" else [catalog[args.strategy]]
+    # All selected strategies reference one Config; no per-strategy resolver exists.
+    strategy_configs = {spec.strategy_id: config for spec in selected}
+    validate_uniform_strategy_configs(config, strategy_configs)
+    strategy_config_presets = {}
+    strategy_config_sources = {spec.strategy_id: "shared_fallback" for spec in selected}
+    strategy_config_overrides = {spec.strategy_id: {} for spec in selected}
+    cli_fields = sorted(explicit_config_overrides(args))
+    strategy_config_policy = {
+        "enabled": False,
+        "uniform_parameters": True,
+        "unique_config_count": 1,
+        "precedence": "shared Config -> explicit CLI (uniform across selected strategies)",
+        "explicit_cli_fields": cli_fields,
+        "selected_preset_count": 0,
+        "selected_strategy_count": len(selected),
+        "actual_config_file": "strategy_configs.csv",
+        "config_semantics": "config is the one shared effective configuration; every strategy_configs row must equal it.",
+        "preset_semantics": "Strategy-specific presets and overrides are removed; maps stay empty for saved-report compatibility.",
+    }
     run_timestamp_utc = datetime.now(timezone.utc).isoformat()
     if args.no_excel:
         print("已明確指定 --no-excel：本次停用 Excel 匯出與下載副本，只保存 CSV／JSON。")
@@ -1361,7 +1278,9 @@ def main() -> None:
     # All six years contribute causally to indicators; only the latter three
     # years contribute fills, positions and reported performance. The last
     # completed history candle may supply the first trading-open signal.
-    data = prepare_data(raw, config)
+    # Indicators and entry gates use the same shared Config for every strategy;
+    # only each strategy's declared components and C/D gates differ.
+    data = raw
     trade_start = window["trade_start_index"]
     trade_bars = len(data) - trade_start
     oos_start = trade_start + int(trade_bars * (1.0 - args.oos_ratio))
@@ -1384,15 +1303,15 @@ def main() -> None:
         f"{window['trade_end_exclusive']} (exclusive), {trade_bars:,} bars"
     )
     print("Each strategy/sample has independent initial capital. Open lots are marked to market, not force-closed at the end.")
-    if config.fixed_trade_notional is None:
-        print(f"Position size: {config.trade_cash_fraction * 100:g}% of available cash before EACH order; entry fees are additional.")
-    else:
-        print(f"Position size: fixed {config.fixed_trade_notional:g} notional per order; entry fees are additional.")
+    print(f"Position size: {config.trade_cash_fraction * 100:g}% of available cash before EACH order; entry fees are additional.")
+    print(f"Shared parameters: all {len(selected)} selected strategies use one identical Config; strategy-specific overrides are disabled.")
     print(
-        f"Shared CCI entry filter: {config.entry_cci_filter_enabled}; period {config.cci_period}, "
+        f"Shared CCI entry filter (identical across all selected strategies): {config.entry_cci_filter_enabled}; period {config.cci_period}, "
         f"long <= {config.cci_long_max:g}, short >= {config.cci_short_min:g}. "
-        f"SAR remains a standalone/component indicator; optional shared SAR gate: {config.entry_sar_confirmation}."
+        "SAR remains a standalone/component indicator, not an additional shared gate."
     )
+    # Recheck immediately before the first output write as an explicit research invariant.
+    validate_uniform_strategy_configs(config, strategy_configs)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     catalog_frame = pd.DataFrame([{
         "strategy": spec.strategy_id,
@@ -1402,19 +1321,31 @@ def main() -> None:
         "regime_filter": spec.regime_filter,
     } for spec in selected])
     catalog_frame.to_csv(args.output_dir / "strategy_catalog.csv", index=False)
+    pd.DataFrame([{
+        "strategy": spec.strategy_id,
+        "config_source": strategy_config_sources[spec.strategy_id],
+        "preset_fields": "|".join(sorted(strategy_config_presets.get(spec.strategy_id, {}))),
+        "explicit_cli_fields": "|".join(cli_fields),
+        **asdict(strategy_configs[spec.strategy_id]),
+    } for spec in selected]).to_csv(args.output_dir / "strategy_configs.csv", index=False)
     summary_rows: list[dict[str, Any]] = []
     direction_frames: list[pd.DataFrame] = []
     results: dict[str, Any] = {}
+    prepared_data_cache: dict[str, pd.DataFrame] = {}
     for number, spec in enumerate(selected, start=1):
         print(f"[{number}/{len(selected)}] {spec.strategy_id}")
-        full_trades, full_equity = run_backtest(data, spec, config, trade_start)
-        oos_trades, oos_equity = run_backtest(data, spec, config, oos_start)
-        full_stats = metrics(full_trades, full_equity, config.initial_cash)
-        oos_stats = metrics(oos_trades, oos_equity, config.initial_cash)
+        strategy_config = strategy_configs[spec.strategy_id]
+        prepared_key = json.dumps(asdict(strategy_config), sort_keys=True)
+        if prepared_key not in prepared_data_cache:
+            prepared_data_cache[prepared_key] = prepare_data(raw, strategy_config)
+        strategy_data = prepared_data_cache[prepared_key]
+        full_trades, full_equity = run_backtest(strategy_data, spec, strategy_config, trade_start)
+        oos_trades, oos_equity = run_backtest(strategy_data, spec, strategy_config, oos_start)
+        full_stats = metrics(full_trades, full_equity, strategy_config.initial_cash)
+        oos_stats = metrics(oos_trades, oos_equity, strategy_config.initial_cash)
         for sample, trades, equity in (("full", full_trades, full_equity), ("oos", oos_trades, oos_equity)):
             direction_frames.append(build_direction_diagnostics(
                 trades, equity, strategy_id=spec.strategy_id, sample=sample,
-                fixed_trade_notional=config.fixed_trade_notional,
             ))
         common = {"strategy": spec.strategy_id, "layer": spec.layer, "components": "+".join(spec.components), "volume_filter": spec.volume_filter, "regime_filter": spec.regime_filter}
         summary_rows.extend([{**common, "sample": "full", **full_stats}, {**common, "sample": "oos", **oos_stats}])
@@ -1440,10 +1371,12 @@ def main() -> None:
     metadata = {
         "run_timestamp_utc": run_timestamp_utc,
         "engine_version": "multi_position_long_short_v6_cci_filter",
+        "config_schema": "active_shared_config_v1",
         "exit_policy": "fixed_brackets_only",
         "position_model": "independent_lots",
         "entry_trigger": "every_eligible_bar",
         "entry_filter_policy": {
+            "scope": "all_selected_strategies_shared_parameters",
             "cci": {
                 "enabled": config.entry_cci_filter_enabled,
                 "period": config.cci_period,
@@ -1458,14 +1391,13 @@ def main() -> None:
             },
             "sar": {
                 "role": "standalone_and_combination_entry_component",
-                "shared_confirmation_enabled": config.entry_sar_confirmation,
+                "shared_confirmation_enabled": False,
             },
         },
         "position_sizing": {
-            "mode": "available_cash_fraction" if config.fixed_trade_notional is None else "fixed_notional",
+            "mode": "available_cash_fraction",
             "basis": "available_cash_before_each_order",
             "fraction": config.trade_cash_fraction,
-            "fixed_trade_notional": config.fixed_trade_notional,
             "entry_fee_additional": True,
             "recalculate_after_each_order": True,
         },
@@ -1475,12 +1407,14 @@ def main() -> None:
         "regime_short_entry_states": list(LONG_ENTRY_REGIMES) if config.shorts_enabled else [],
         "entry_regime_lag_bars": 1,
         "countertrend_policy": {
+            "configuration_scope": "all_selected_strategies_shared_parameters",
             "long_regime": "bear", "short_regime": "bull",
             "volume_multiple": config.countertrend_volume_multiple,
             "direction_confirmation": config.countertrend_direction_confirmation,
             "direction_reference": "previous_close",
         },
         "risk_short_policy": {
+            "configuration_scope": "all_selected_strategies_shared_parameters",
             "enabled": config.risk_short_filter_enabled,
             "regime": "risk", "volume_multiple": config.risk_short_volume_multiple,
             "direction_confirmation": True, "direction_reference": "previous_close",
@@ -1512,25 +1446,31 @@ def main() -> None:
             "oos": "Independent empty-portfolio rerun over the final oos_ratio of the main trading period; already-seen historical comparison, not pristine unseen validation.",
         },
         "config": asdict(config),
+        "strategy_configs": {sid: asdict(actual) for sid, actual in strategy_configs.items()},
+        "strategy_config_sources": strategy_config_sources,
+        "strategy_config_overrides": strategy_config_overrides,
+        "strategy_config_presets": strategy_config_presets,
+        "strategy_config_policy": strategy_config_policy,
+        "strategy_entry_filter_policies": {sid: strategy_entry_policy(actual) for sid, actual in strategy_configs.items()},
         "strategy_counts": {**{layer: sum(spec.layer == layer for spec in selected) for layer in ("A", "B", "C", "D")}, "total": len(selected)},
         "assumptions": [
+            "One shared Config, then explicit CLI fields, is used identically by every selected strategy. Strategy-specific presets and overrides are removed. metadata.config is authoritative; every strategy_configs and strategy_configs.csv row must equal it, and the invariant is checked before data preparation and output writes.",
+            f"All {len(selected)} selected strategies use exactly the same indicator periods, thresholds and entry-filter settings. Only the declared indicator components and the C/D layer gates differ; there are zero strategy-specific presets.",
             f"The first {config.indicator_history_years} calendar years are indicator-only history. The following {config.trading_years} calendar years are the main trading period. No history-period fills or positions are inherited; the last completed history candle may supply the known signal for the first trading open.",
-            "All 45 strategies are independent comparisons, not a shared-capital portfolio. Each sample starts with its own initial cash and zero positions.",
+            "Selected strategies are independent comparisons, not a shared-capital portfolio. Each sample starts with its own initial cash and zero positions.",
             "A compares four independent indicator entry states; B compares every exact 2/3/4 conjunction. Every eligible completed trading candle schedules one new independent lot at the next open, including when the same strategy already holds lots; no false-to-true edge is required.",
-            f"Common CCI entry filter enabled: {config.entry_cci_filter_enabled}. CCI uses HLC3, a trailing {config.cci_period}-bar mean, the mean absolute deviation of that SAME window about its current mean, and the 0.015 scaling constant. When enabled, every A/B/C/D long requires finite CCI <= {config.cci_long_max:g}; every short requires finite CCI >= {config.cci_short_min:g}. Incomplete, nonfinite and zero-deviation windows reject both directions. These are per-bar states, not threshold crossings; CCI is not a fifth strategy component and does not create exits.",
-            f"Other common entry filters: EMA period {config.entry_trend_ema_period} (0 disables), optional legacy SAR confirmation {config.entry_sar_confirmation}, rebound confirmation {config.entry_rebound_confirmation}. These optional gates require longs above EMA/SAR and rising close; shorts below EMA/SAR and falling close when enabled. SAR remains an independent A entry and a component of B/C/D combinations; it is not a shared gate by default. All filters only gate new entries.",
-            f"C applies a common {config.volume_period}-hour volume-ratio filter of at least {config.entry_volume_multiple:g} to every A/B entry. C/D differ from base strategies only in entry gating, not lot size or exits.",
+            "CCI uses HLC3, each strategy's cci_period-bar mean, the mean absolute deviation of that SAME window about its current mean, and the 0.015 scaling constant. When enabled for that strategy, longs require finite CCI <= its cci_long_max and shorts require finite CCI >= its cci_short_min. Actual values are saved in strategy_configs and strategy_entry_filter_policies. Incomplete, nonfinite and zero-deviation windows reject both directions. These are per-bar states, not threshold crossings; CCI is not a fifth strategy component and does not create exits.",
+            "SAR is an independent A entry and a component of B/C/D combinations. No extra shared EMA, SAR or rebound gate is applied; indicator components and shared quality filters only gate new entries.",
+            "C/D apply the signal bar volume-ratio gate using the same shared volume_period and entry_volume_multiple. All A/B/C/D entry component parameters, quality filters, position sizing, costs and exits remain common.",
             f"Short entries enabled: {config.shorts_enabled}. D is C plus market context: bull/bear/choppy permit both directions; D blocks both directions in risk. A/B/C risk longs are unchanged; risk shorts use the separately configured risk-short gate. Opposite lots may coexist and never force reversal or close each other. Regime changes never close existing lots.",
-            f"Risk-background short confirmation enabled: {config.risk_short_filter_enabled}. When enabled, an otherwise eligible risk short additionally requires positive volume mean, volume >= {config.risk_short_volume_multiple:g} times that mean, and close < previous close. This direction check is independent of the countertrend switch. No other background or long-side signal is changed by this gate.",
+            "When that strategy's risk_short_filter_enabled is true, an otherwise eligible risk short additionally requires a positive volume mean, volume >= its risk_short_volume_multiple times that mean, and close < previous close. This direction check is independent of the countertrend switch. D still blocks risk entries entirely.",
             "The signal bar uses the preceding completed bar's regime (entry_regime = regime.shift(1)). Indicators, volume and direction confirmation use the signal bar; execution is the next open. This avoids requiring a bear-classification down bar and rebound up bar at the same instant.",
-            f"Every A/B/C/D bear-context long or bull-context short additionally requires volume >= {config.countertrend_volume_multiple:g} times the configured rolling volume mean. Direction confirmation is {config.countertrend_direction_confirmation}: long close > previous close, short close < previous close. Trend-aligned entries and both directions in choppy context use normal strategy conditions.",
-            f"Bull is MFI>{config.mfi_bull:g} with volume at/above {config.regime_volume_multiple:g}x MA{config.volume_period} and price up/flat; bear is MFI<{config.mfi_bear:g} with the same volume test and price down; MFI {config.mfi_bear:g}-{config.mfi_bull:g} is choppy.",
-            f"RSI long entry is <= {config.rsi_entry_oversold:g}; short entry is >= {config.rsi_entry_overbought:g}. MACD, BB and SAR short entries mirror their long conditions; BB shorts use the upper band with the configured buffer.",
-            (f"Each order's entry notional is {config.trade_cash_fraction * 100:g}% of available cash immediately before that order, with its entry fee paid additionally. Available cash excludes existing lots' reserved principal, unrealized PnL and reusable short-sale proceeds. Opening-gap settlements occur first; same-open long then short orders each recalculate their size from the latest remaining cash. No borrowing, leverage, arbitrary minimum order amount or fixed lot-count limit is imposed; only nonpositive/unrepresentable or unaffordable orders are skipped."
-             if config.fixed_trade_notional is None else
-             f"Fixed-notional mode: every lot reserves {config.fixed_trade_notional:g} in principal plus its entry fee from available cash. Insufficient cash skips that order; no borrowing, leverage, automatic resizing or fixed lot-count limit is used."),
+            "Every bear-context long or bull-context short additionally requires volume >= its strategy's countertrend_volume_multiple times its rolling volume mean. When its countertrend_direction_confirmation is enabled, longs require close > previous close and shorts require close < previous close. Trend-aligned entries and both directions in choppy context use normal strategy conditions.",
+            "All selected strategies use the same MFI period and bull/bear thresholds, volume_period, regime_volume_multiple, up/down-return thresholds and flat-return threshold. The common market classification is shared; D additionally blocks risk entries.",
+            "RSI long/short thresholds and MACD, BB and SAR component periods/gaps are identical across all selected strategies. MACD, BB and SAR short states mirror their long states; BB shorts use the upper band with the shared buffer.",
+            f"Each order's entry notional is {config.trade_cash_fraction * 100:g}% of available cash immediately before that order, with its entry fee paid additionally. Available cash excludes existing lots' reserved principal, unrealized PnL and reusable short-sale proceeds. Opening-gap settlements occur first; same-open long then short orders each recalculate their size from the latest remaining cash. No borrowing, leverage, arbitrary minimum order amount or fixed lot-count limit is imposed; only nonpositive/unrepresentable or unaffordable orders are skipped.",
             f"Each long lot stops {config.max_stop_loss_pct * 100:g}% below and targets {config.take_profit_pct * 100:g}% above entry; each short stops above and targets below by the same respective percentages. Either closes the entire lot; thresholds are before exit slippage and fees, not guaranteed net returns.",
-            "Stops and targets are the only execution exits. SAR, time, regime, hourly account-loss, cooldown, ATR and partial exits are removed. No end-of-data liquidation is performed.",
+            "Stops and targets are the only execution exits. No end-of-data liquidation is performed.",
             "Every short reserves its actual full entry notional as collateral plus entry fees; short-sale proceeds are not reusable cash. A short's marked value is reserved collateral plus quantity*(entry-mark). Long value is quantity*mark. Available cash plus these lot values equals account equity. Simultaneous signals are processed long then short, each subject to the latest remaining available cash.",
             "Open-lot net unrealized PnL includes entry fees but no hypothetical future exit fee/slippage; open lots are exported separately and excluded from closed-trade win-rate statistics. Gross exposure and signed net quantity are not the same as marked settlement value.",
             "Shorts are a fully collateralized synthetic PnL model using spot OHLCV, not an executed OKX derivatives backtest. Funding, borrow fees, spot/perpetual basis, liquidation, exchange margin mechanics and order-size constraints are not modeled. Gap losses can exceed the nominal stop percentage.",
@@ -1538,6 +1478,7 @@ def main() -> None:
         ],
         "results": results,
     }
+    validate_uniform_strategy_configs(config, strategy_configs)
     (args.output_dir / "run_metadata.json").write_text(json.dumps(make_json_safe(metadata), ensure_ascii=False, indent=2), encoding="utf-8")
     display = summary.loc[:, ["strategy", "sample", "final_equity", "total_return_pct", "sharpe_hourly_annualized", "max_drawdown_pct", "round_trips", "long_round_trips", "short_round_trips"]]
     print("\nBacktest summary")

@@ -1,0 +1,8 @@
+比特幣45組策略與回溯滾動回測
+
+請先依README安裝Python依賴，並用git lfs pull取回固定CSV。
+準備完成後雙擊run_backtest.cmd，或執行python run_research.py。
+結果預設在outputs/research，Excel另複製到自己的Downloads。
+python run_research.py --no-excel-copy可關閉下載副本。
+同一39欄用於45組策略及各滾動窗；這是回溯滾動，並非真正未見資料。
+完整規則、資料期間、補算入口與已知口徑限制見README.md。

@@ -62,23 +62,16 @@ def build_direction_diagnostics(
     *,
     strategy_id: str,
     sample: str,
-    fixed_trade_notional: float | None = 100.0,
 ) -> pd.DataFrame:
     """Return two independently accounted rows, long then short.
 
     ``equity.attrs['open_positions']`` may be the engine's DataFrame or a list
-    of dictionaries loaded from a saved open-position file. The supplied fixed
-    notional is only a legacy fallback when principal snapshots are absent.
-    With variable order sizes, pass None and provide actual per-side locked
-    principal snapshots; lot count times a constant would be incorrect.
+    of dictionaries loaded from a saved open-position file. Actual per-side
+    locked principal snapshots are required for cash-fraction order sizes;
+    lot count times a constant would be incorrect.
     Every nonempty equity input must contain the engine's cumulative per-side
     order counters; missing historical counters are not silently imputed.
     """
-    if fixed_trade_notional is not None and (
-        not math.isfinite(fixed_trade_notional) or fixed_trade_notional <= 0
-    ):
-        raise ValueError("fixed_trade_notional must be positive and finite.")
-
     trade_fields = ["side", "gross_pnl", "entry_fee", "exit_fee", "net_pnl"]
     if not trades.empty:
         _require_columns(trades, trade_fields, "trades")
@@ -134,8 +127,6 @@ def build_direction_diagnostics(
         for side, column in (("long", "long_entry_notional_locked"), ("short", "short_collateral")):
             if column in equity:
                 principal = _numeric(equity, column, "equity")
-            elif fixed_trade_notional is not None:
-                principal = equity_numbers[f"{side}_position_count"] * fixed_trade_notional
             else:
                 raise ValueError(f"Variable sizing requires equity.{column} principal snapshots.")
             if (principal < 0).any():
@@ -180,7 +171,7 @@ def build_direction_diagnostics(
             expected_principal = float(_numeric(remaining, "notional_at_entry", "open_positions").sum())
             if not math.isclose(float(principal.iloc[-1]), expected_principal, rel_tol=1e-10, abs_tol=1e-7):
                 raise ValueError(f"{side} final principal does not match the open-position ledger.")
-        elif len(principal) and len(remaining) and fixed_trade_notional is None:
+        elif len(principal) and len(remaining):
             raise ValueError("Variable sizing requires open_positions.notional_at_entry.")
         rows.append({
             "strategy": strategy_id, "sample": sample, "side": side,

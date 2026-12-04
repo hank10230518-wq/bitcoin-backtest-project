@@ -1,4 +1,4 @@
-"""Run the unchanged backtest with a live console and a durable UTF-8 log.
+"""Run the main study and retrospective walk-forward with a durable UTF-8 log.
 
 This supervisor uses only the Python standard library. It does not change
 strategy settings, retry failed runs, or connect to an exchange.
@@ -97,8 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     project_dir = Path(__file__).resolve().parent
     arguments = sys.argv[1:] if argv is None else argv
     command = [
-        sys.executable, "-X", "utf8", "-u",
-        str(project_dir / "btc_exhaustive_backtest.py"), *arguments,
+        sys.executable, "-E", "-s", "-B", "-X", "utf8", "-u",
+        str(project_dir / "run_research.py"), *arguments,
     ]
     try:
         return run_logged(
