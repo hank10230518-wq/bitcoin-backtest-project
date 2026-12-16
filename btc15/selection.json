@@ -1,0 +1,299 @@
+{
+  "data_sha256": "f37ae59fe5262ad567e4a6d228e22356c228c8e1786b8c66ff956146c3a51537",
+  "trials": 10240,
+  "eligible": 1585,
+  "baseline": {
+    "mean_return": 4.555965768581664,
+    "win": 63.88993949941493,
+    "profitable": 18,
+    "worst": -45.63167285183949,
+    "long_min": 302,
+    "short_min": 60,
+    "closed": 101844
+  },
+  "result": {
+    "mean_return": 8.367809921144296,
+    "win": 64.72004752247423,
+    "profitable": 20,
+    "worst": -47.16357911120399,
+    "long_min": 249,
+    "short_min": 61,
+    "closed": 97033
+  },
+  "config": {
+    "initial_cash": 1000.0,
+    "fee_rate": 0.001,
+    "slippage_rate": 0.0002,
+    "trade_cash_fraction": 0.03,
+    "adaptive_leverage": true,
+    "leverage": 1.0,
+    "indicator_history_years": 2,
+    "trading_years": 0,
+    "shorts_enabled": true,
+    "macd_fast": 18,
+    "macd_slow": 80,
+    "macd_signal": 10,
+    "macd_signal_gap_bps": 0.4,
+    "rsi_period": 2,
+    "rsi_entry_oversold": 44.0,
+    "rsi_entry_overbought": 79.6,
+    "bb_period": 3,
+    "bb_std": 0.6,
+    "bb_entry_buffer_bps": 0.0,
+    "psar_step": 0.006,
+    "psar_maximum": 0.03,
+    "psar_entry_gap_bps": 92.0,
+    "cci_period": 10,
+    "cci_long_max": -30.0,
+    "cci_short_min": 75.0,
+    "volume_period": 91,
+    "entry_volume_multiple": 0.5,
+    "countertrend_volume_multiple": 1.2,
+    "countertrend_direction_confirmation": true,
+    "risk_short_filter_enabled": true,
+    "risk_short_volume_multiple": 5.0,
+    "mfi_period": 2,
+    "mfi_bull": 58.7,
+    "mfi_bear": 53.5,
+    "regime_volume_multiple": 0.75,
+    "regime_up_return_bps": 35.0,
+    "regime_down_return_bps": 24.8,
+    "flat_return_threshold_bps": 45.0,
+    "max_stop_loss_pct": 0.075,
+    "take_profit_pct": 0.05,
+    "entry_cci_filter_enabled": true
+  },
+  "strategies": {
+    "B_MACD_RSI": [
+      -12.351335283640466,
+      5895.0,
+      337.0,
+      3848.0,
+      6240.0
+    ],
+    "B_MACD_BB": [
+      -13.583228851790622,
+      5682.0,
+      423.0,
+      3760.0,
+      6113.0
+    ],
+    "B_MACD_SAR": [
+      -0.22350535637517055,
+      2158.0,
+      207.0,
+      1468.0,
+      2369.0
+    ],
+    "B_RSI_BB": [
+      -42.22348356529119,
+      14648.0,
+      1236.0,
+      9746.0,
+      15907.0
+    ],
+    "B_RSI_SAR": [
+      -3.1799904044532354,
+      2512.0,
+      126.0,
+      1627.0,
+      2642.0
+    ],
+    "B_BB_SAR": [
+      -2.850386346244221,
+      2367.0,
+      172.0,
+      1565.0,
+      2543.0
+    ],
+    "B_MACD_RSI_BB": [
+      -11.759022589104376,
+      5679.0,
+      327.0,
+      3705.0,
+      6014.0
+    ],
+    "B_MACD_RSI_SAR": [
+      0.43671432215587913,
+      1998.0,
+      93.0,
+      1299.0,
+      2093.0
+    ],
+    "B_MACD_BB_SAR": [
+      -0.05502386341743204,
+      1875.0,
+      126.0,
+      1240.0,
+      2003.0
+    ],
+    "B_RSI_BB_SAR": [
+      -2.3995870525308476,
+      2357.0,
+      124.0,
+      1531.0,
+      2485.0
+    ],
+    "B_MACD_RSI_BB_SAR": [
+      0.1255520604756839,
+      1873.0,
+      91.0,
+      1218.0,
+      1966.0
+    ],
+    "C_MACD_RSI_VOL": [
+      -2.8313832185753682,
+      4242.0,
+      232.0,
+      2791.0,
+      4482.0
+    ],
+    "C_MACD_BB_VOL": [
+      -5.861817918911768,
+      4016.0,
+      279.0,
+      2668.0,
+      4303.0
+    ],
+    "C_MACD_SAR_VOL": [
+      9.809781011758972,
+      1548.0,
+      144.0,
+      1073.0,
+      1695.0
+    ],
+    "C_RSI_BB_VOL": [
+      -47.16357911120399,
+      11668.0,
+      1003.0,
+      7830.0,
+      12691.0
+    ],
+    "C_RSI_SAR_VOL": [
+      9.844549199340676,
+      1741.0,
+      80.0,
+      1153.0,
+      1825.0
+    ],
+    "C_BB_SAR_VOL": [
+      11.772755695902234,
+      1595.0,
+      104.0,
+      1081.0,
+      1703.0
+    ],
+    "C_MACD_RSI_BB_VOL": [
+      -8.665984856357525,
+      4013.0,
+      224.0,
+      2638.0,
+      4245.0
+    ],
+    "C_MACD_RSI_SAR_VOL": [
+      28.718140559627017,
+      1361.0,
+      63.0,
+      926.0,
+      1426.0
+    ],
+    "C_MACD_BB_SAR_VOL": [
+      25.931815487525853,
+      1257.0,
+      79.0,
+      867.0,
+      1338.0
+    ],
+    "C_RSI_BB_SAR_VOL": [
+      15.140231518682697,
+      1590.0,
+      78.0,
+      1062.0,
+      1672.0
+    ],
+    "C_MACD_RSI_BB_SAR_VOL": [
+      32.71561871669542,
+      1255.0,
+      61.0,
+      855.0,
+      1318.0
+    ],
+    "D_MACD_RSI_VOL_REGIME": [
+      11.739851461806921,
+      937.0,
+      232.0,
+      742.0,
+      1171.0
+    ],
+    "D_MACD_BB_VOL_REGIME": [
+      10.634693176380082,
+      799.0,
+      279.0,
+      683.0,
+      1080.0
+    ],
+    "D_MACD_SAR_VOL_REGIME": [
+      21.259225985303544,
+      375.0,
+      144.0,
+      353.0,
+      519.0
+    ],
+    "D_RSI_BB_VOL_REGIME": [
+      10.869267200724636,
+      2898.0,
+      1078.0,
+      2489.0,
+      3984.0
+    ],
+    "D_RSI_SAR_VOL_REGIME": [
+      30.363591978930174,
+      402.0,
+      80.0,
+      343.0,
+      482.0
+    ],
+    "D_BB_SAR_VOL_REGIME": [
+      30.538318927112726,
+      338.0,
+      104.0,
+      318.0,
+      442.0
+    ],
+    "D_MACD_RSI_BB_VOL_REGIME": [
+      18.55860058260251,
+      795.0,
+      224.0,
+      653.0,
+      1021.0
+    ],
+    "D_MACD_RSI_SAR_VOL_REGIME": [
+      36.83809010547,
+      294.0,
+      63.0,
+      261.0,
+      357.0
+    ],
+    "D_MACD_BB_SAR_VOL_REGIME": [
+      35.584594816761694,
+      250.0,
+      79.0,
+      242.0,
+      329.0
+    ],
+    "D_RSI_BB_SAR_VOL_REGIME": [
+      42.11915067672473,
+      335.0,
+      78.0,
+      301.0,
+      413.0
+    ],
+    "D_MACD_RSI_BB_SAR_VOL_REGIME": [
+      46.28551233167647,
+      249.0,
+      61.0,
+      231.0,
+      310.0
+    ]
+  }
+}

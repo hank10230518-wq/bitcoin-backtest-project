@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC LAB · 15 分鐘交易模擬</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap top">
+  <h1><span class="brand">₿</span> BTC<span>LAB</span></h1>
+  <nav><button data-page="market" class="selected">交易看板</button><button data-page="results">策略回測</button><button data-page="params">參數設定</button></nav>
+  <div class="topright"><span id="health" role="status">行情連線中</span><span class="tag">模擬交易</span></div>
+</div></header>
+<main class="wrap">
+  <div id="notice" role="status" hidden></div>
+  <section id="market">
+    <div class="ticker">
+      <div class="instrument"><span class="coin">₿</span><div><b>BTC/USDT</b><small>OKX 現貨</small></div></div>
+      <div><strong id="price">—</strong><small id="change">—</small></div>
+      <div class="extra"><label>24h 最高</label><b id="high">—</b></div><div class="extra"><label>24h 最低</label><b id="low">—</b></div>
+      <div class="extra"><label>24h 成交量 (BTC)</label><b id="vol">—</b></div>
+      <div class="timer"><label>下次收盤</label><b id="timer">—</b></div>
+    </div>
+    <div class="layout">
+      <div class="panel chartbox">
+        <div class="line"><h2>市場走勢 <span>15m</span></h2>
+          <div class="actions"><button id="bb" aria-pressed="true">布林通道</button><button id="sar" aria-pressed="false">SAR</button><button id="zoomOut" aria-label="顯示更多 K 線">−</button><button id="zoomIn" aria-label="放大 K 線">＋</button></div>
+        </div>
+        <div id="ohlc"></div><div class="plot"><canvas id="chart" aria-label="BTC/USDT 15 分鐘蠟燭圖與成交量"></canvas></div>
+        <div class="chartfoot"><span id="quoteTime">—</span><span>台北時間 · UTC+8</span></div>
+      </div>
+      <aside class="panel">
+        <div class="line"><h2>自動模擬</h2><span id="active">尚未啟動</span></div>
+        <label for="strategy">檢視策略</label><div class="select"><select id="strategy"></select></div>
+        <div class="account"><div><label>帳戶權益 · USDT</label><strong id="equity">1,000.00</strong></div><div><label>累計損益</label><b id="pnl">0.00</b></div></div>
+        <div class="smline"><span>可用資金</span><b id="cash">1,000.00</b></div>
+        <div class="smline"><span>每筆保證金</span><b>可用資金 3%</b></div>
+        <div class="smline"><span>停利 / 停損</span><b><em class="up">+5%</em> / <em class="down">−7.5%</em></b></div>
+        <div class="smline"><span>進場槓桿</span><b id="lev">—</b></div>
+        <button id="toggle" class="primary" disabled>啟動自動模擬</button>
+        <p id="state">33 組各有 1,000 USDT 虛擬本金。啟動後，從下一次收盤開始判斷。</p>
+      </aside>
+    </div>
+    <div class="bottom">
+      <section class="panel ledger">
+        <div class="line"><div class="tabs"><button data-tab="lots" class="selected">目前持倉</button><button data-tab="closed">平倉紀錄</button><button data-tab="all">全部帳戶</button></div>
+        <button class="link" id="export">匯出 CSV</button></div>
+        <div id="ledger"></div>
+      </section>
+      <section class="panel signal"><div class="line"><h2>收盤訊號</h2><small id="stamp"></small></div>
+        <div id="background"></div><div id="checks"></div><p id="verdict"></p>
+      </section>
+    </div>
+  </section>
+  <section id="results" hidden>
+    <div class="line intro"><h2>33 組策略回測</h2><span>2022/01/01 – 2026/12/12</span></div>
+    <div id="summary"></div>
+    <section class="panel"><div class="line"><div class="tabs"><button data-filter="all" class="selected">全部</button><button data-filter="B">B 組</button><button data-filter="C">C 組</button><button data-filter="D">D 組</button></div>
+    <div class="select"><select id="sort" aria-label="策略排序"><option value="ret">淨報酬排序</option><option value="win">勝率排序</option><option value="dd">回撤較小優先</option></select></div></div>
+    <div id="ranking"></div></section>
+    <p>以 2020、2021 年計算指標。10,240 組候選使用同一交易區間挑選與評估，平均值按策略等權計算。點選策略可回到交易看板。</p>
+  </section>
+  <section id="params" hidden><div class="line intro"><h2>共用參數與交易規則</h2><button id="download" class="link">下載參數 JSON</button></div>
+    <div class="paramgrid" id="paramsBody"></div></section>
+  <footer>BTC LAB　·　僅使用 OKX 公開行情，模擬帳本保存在此瀏覽器。頁面關閉期間暫停運算，重新開啟後補算缺少的 K 線。</footer>
+</main>
+<script type="module" src="app.mjs"></script>
+</body></html>
